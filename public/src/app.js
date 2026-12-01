@@ -31,7 +31,9 @@ let chartMode = 'guided';
 let visibleModule = 0;
 const total = () => lessons.filter(lesson => progress.mastered[lesson.id]).length;
 const nextIndex = () => lessons.findIndex(lesson => !progress.mastered[lesson.id] && eligible(lesson, progress.mastered));
-const learned = () => [...new Set(lessons.filter(lesson => progress.mastered[lesson.id]).flatMap(lesson => lesson.newItems))];
+const learned = () => [...new Set(lessons.filter(lesson => progress.mastered[lesson.id]).flatMap(lesson => [
+  ...lesson.newItems, ...(lesson.applicationItems ?? [])
+]))];
 const current = () => lessons[lessonIndex];
 const item = () => session?.queue[session.index];
 const target = () => targets.get(item()?.id);
@@ -204,7 +206,7 @@ function renderLesson() {
   const title = review ? session.title : lesson.title;
   body.innerHTML = '<div class="exercise-bar"><span>' + escape(title) + '</span><div class="meter"><span style="width:' + Math.round(session.index / session.queue.length * 100) + '%"></span></div>' +
     '<span>' + (session.kind === 'daily' ? '<span id="time-left">' + timeLeft() + '</span> left' : (session.index + 1) + ' / ' + session.queue.length) + '</span></div>' +
-    '<section class="exercise-card"><div class="exercise-top"><div class="eyebrow">' + phase + '</div>' +
+    '<section class="exercise-card"><div class="exercise-top"><div class="eyebrow">' + (item().application ? 'Apply the rule' : phase) + '</div>' +
     (recall ? '<span class="mode-label">Recall mode</span>' : '<div class="segments">' + toggle('view', 'guided', chartMode === 'guided') + toggle('view', 'recall', chartMode === 'recall') + '</div>') +
     '</div><h1>' + escape(exercise.label) + '</h1><p>' +
     (exercise.strokes.length > 1 ? 'Stroke ' + (session.strokeIndex + 1) + ' of ' + exercise.strokes.length + ' · ' : '') +

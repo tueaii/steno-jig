@@ -10,7 +10,8 @@ export function exercises(lesson) {
   return [
     ...imitation.map(id => ({ id, phase: 'Imitate' })),
     ...practice.map(id => ({ id, phase: 'Practice' })),
-    ...recall.map(id => ({ id, phase: 'Recall' }))
+    ...recall.map(id => ({ id, phase: 'Recall' })),
+    ...(lesson.applicationItems ?? []).map(id => ({ id, phase: 'Recall', application: true }))
   ];
 }
 

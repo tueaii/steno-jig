@@ -3,15 +3,30 @@ import { dictionary } from './dictionary.js';
 export const entries = new Map(Object.entries(dictionary));
 const maxLength = Math.max(...[...entries.keys()].map(outline => outline.split('/').length));
 
-function append(output, value) {
-  if (/^\{[.,?!]\}$/.test(value)) return output + value[1];
-  if (/^\{&[0-9]+\}$/.test(value)) {
-    const digits = value.slice(2, -1);
-    return output + (output && !/\d$/.test(output) ? ' ' : '') + digits;
-  }
-  if (/^\{\^[a-z]+\}$/.test(value)) return output + value.slice(2, -1);
-  if (/^\{[a-z]+\^\}$/.test(value)) return (output ? output + ' ' : '') + value.slice(1, -2);
-  return (output ? output + ' ' : '') + value;
+const glue = /^(?:\{>\})?\{&([A-Za-z0-9]+)\}$/;
+const punct = /^\{([.,?!:;])\}$/;
+const suffix = /^\{\^([a-z]+)\}$/;
+const prefix = /^\{([a-z]+)\^\}$/;
+const joinBoth = /^\{\^\}([.:\-/])\{\^\}$/;
+const opening = /^\{~\|(["(])\^\}$/;
+const closing = /^\{\^~\|([")])\}$/;
+
+function append(state, value) {
+  const joined = glue.exec(value)?.[1];
+  const marks = punct.exec(value)?.[1];
+  const left = suffix.exec(value)?.[1] ?? closing.exec(value)?.[1];
+  const right = prefix.exec(value)?.[1] ?? opening.exec(value)?.[1];
+  const both = joinBoth.exec(value)?.[1];
+  const text = joined ?? marks ?? left ?? right ?? both ?? value;
+  const attach = state.joinNext || (state.glue && joined) || marks || left || both;
+  const capitalize = state.capitalize && !joined && !opening.test(value) && !marks && !left && !both;
+  const output = capitalize ? text.replace(/^[a-z]/, letter => letter.toUpperCase()) : text;
+  return {
+    output: state.output + (state.output && !attach ? ' ' : '') + output,
+    joinNext: Boolean(right || both),
+    glue: Boolean(joined),
+    capitalize: Boolean(marks && '.?!'.includes(marks)) || (state.capitalize && opening.test(value))
+  };
 }
 
 export function translate(strokes) {
@@ -28,8 +43,8 @@ export function translate(strokes) {
       segments.push({ start: end - 1, end, value: '[' + strokes[end - 1] + ']' });
     }
   }
-  return segments.reduce((output, segment) => append(output, segment.value), '')
-    .replace(/(^|[.!?] )([a-z])/g, (_, boundary, letter) => boundary + letter.toUpperCase());
+  return segments.reduce((state, segment) => append(state, segment.value),
+    { output: '', joinNext: false, glue: false, capitalize: true }).output;
 }
 
 export function strokeTranslation(outline) {
@@ -37,5 +52,9 @@ export function strokeTranslation(outline) {
   if (!value) return '';
   if (/^\{[a-z]+\^\}$/.test(value)) return value.slice(1, -2) + '… (prefix)';
   if (/^\{\^[a-z]+\}$/.test(value)) return '…' + value.slice(2, -1) + ' (suffix)';
-  return value.replace(/^\{&?([^{}]+)\}$/, '$1');
+  for (const format of [glue, punct, joinBoth, opening, closing]) {
+    const token = format.exec(value);
+    if (token) return token[1];
+  }
+  return value;
 }

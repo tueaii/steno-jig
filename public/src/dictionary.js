@@ -1,3 +1,5 @@
+import { advancedDictionary } from './dictionary-advanced.js';
+
 // Curated entries from Lapwing AIO. See MIT notices in LICENSES/.
 export const dictionary = {
   "S": "is",
@@ -191,5 +193,6 @@ export const dictionary = {
   "KW-BG": "{,}",
   "SKP": "and",
   "SKP-T": "and the",
-  "TPH-T": "in the"
+  "TPH-T": "in the",
+  ...advancedDictionary
 };

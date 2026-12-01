@@ -65,7 +65,7 @@ test('dictionary uses Lapwing strokes and composes common outputs', () => {
   assert.equal(translate(['#-R', '#-B', '#-G']), '123');
 });
 
-test('every lesson tests only demonstrated or previously mastered targets', () => {
+test('guided practice uses demonstrated targets and application prompts reuse known keys', () => {
   const known = new Set();
   const mastered = {};
   for (const [index, lesson] of lessons.entries()) {
@@ -78,7 +78,17 @@ test('every lesson tests only demonstrated or previously mastered targets', () =
     });
     const queue = exercises(lesson);
     assert.ok(queue.filter(item => item.phase === 'Recall').length >= 5);
-    queue.forEach(item => assert.ok(known.has(item.id)));
+    const knownKeys = new Set([...known].flatMap(id => targets.get(id).strokes.flatMap(codesFor)));
+    for (const item of queue) {
+      if (item.application) {
+        assert.equal(item.phase, 'Recall');
+        assert.ok(!known.has(item.id));
+        assert.ok(targets.get(item.id).strokes.flatMap(codesFor).every(code => knownKeys.has(code)));
+      } else {
+        assert.ok(known.has(item.id));
+      }
+    }
+    (lesson.applicationItems ?? []).forEach(id => known.add(id));
     assert.equal(passed(lesson, 4, 5), true);
     assert.equal(passed(lesson, 3, 5), false);
     mastered[lesson.id] = 1;
@@ -88,11 +98,12 @@ test('every lesson tests only demonstrated or previously mastered targets', () =
       assert.equal(serialize(parse(stroke)), stroke);
       assert.ok(codesFor(stroke).every(Boolean));
     });
-    if (target.id !== target.label) continue;
+    if (target.id !== target.label && target.translation === undefined) continue;
     const outline = target.strokes.join('/');
     const rendered = target.strokes.length === 1 ? strokeTranslation(outline) : translate(target.strokes);
-    const expected = ({ Period: '.', 'Question mark': '?', Comma: ',' })[target.label] ?? target.label;
-    assert.equal(rendered.toLowerCase(), expected.toLowerCase(), outline);
+    const expected = target.translation ?? ({ Period: '.', 'Question mark': '?', Comma: ',' })[target.label] ?? target.label;
+    const strictCase = target.translation !== undefined || /^[A-Z]{2,}$/.test(expected);
+    assert.equal(strictCase ? rendered : rendered.toLowerCase(), strictCase ? expected : expected.toLowerCase(), outline);
   }
 });
 

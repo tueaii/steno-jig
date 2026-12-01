@@ -1,4 +1,7 @@
 import { nextModules } from './curriculum-next.js';
+import { advancedModules } from './curriculum-advanced.js';
+
+const extensionModules = [...nextModules, ...advancedModules];
 
 const raw = (id, label, stroke) => ({ id, label, strokes: [stroke] });
 const word = (label, outline) => ({ id: label, label, strokes: outline.split('/') });
@@ -26,7 +29,9 @@ const words = [
   word('0', '#E'), word('1', '#-R'), word('2', '#-B'), word('3', '#-G'),
   word('It is.', 'T/S/TP-PL'), word('Is it?', 'S/T/KW-PL')
 ];
-const nextTargets = nextModules.flatMap(module => module.lessons.flatMap(lesson => lesson.newItems));
+const nextTargets = extensionModules.flatMap(module => module.lessons.flatMap(lesson => [
+  ...lesson.newItems, ...(lesson.applicationItems ?? [])
+]));
 export const targets = new Map([...keys, ...words, ...nextTargets].map(target => [target.id, target]));
 
 export const modules = [
@@ -36,7 +41,7 @@ export const modules = [
   { name: 'Beyond one stroke', detail: 'Long vowels, syllables, and briefs', source: '15' },
   { name: 'Write in context', detail: 'Punctuation, numbers, and sentences', source: '20' },
   { name: 'Find your rhythm', detail: 'Accuracy and fluency practice', source: '03' },
-  ...nextModules.map(({ name, detail, source }) => ({ name, detail, source }))
+  ...extensionModules.map(({ name, detail, source }) => ({ name, detail, source }))
 ];
 
 const steps = [
@@ -67,12 +72,14 @@ const steps = [
 ];
 
 // Published lesson IDs are positional. Add lessons at the end to preserve saved progress.
-const followOn = nextModules.flatMap((module, index) => module.lessons.map(lesson => [
-  modules.length - nextModules.length + index, lesson.title, lesson.intro,
-  lesson.newItems.map(target => target.id), lesson.priorItems, lesson.source
+const followOn = extensionModules.flatMap((module, index) => module.lessons.map(lesson => [
+  modules.length - extensionModules.length + index, lesson.title, lesson.intro,
+  lesson.newItems.map(target => target.id), lesson.priorItems, lesson.source,
+  lesson.applicationItems?.map(target => target.id)
 ]));
-export const lessons = [...steps, ...followOn].map(([module, title, intro, newItems, priorItems, chapter], index) => ({
+export const lessons = [...steps, ...followOn].map(([module, title, intro, newItems, priorItems, chapter, applicationItems], index) => ({
   id: 'lesson-' + (index + 1), module, title, intro, newItems, priorItems, chapter,
+  ...(applicationItems?.length ? { applicationItems } : {}),
   prerequisites: index ? ['lesson-' + index] : [],
   mastery: { minimumFirstTry: 0.8 }
 }));
