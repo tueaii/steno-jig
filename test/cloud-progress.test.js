@@ -83,3 +83,20 @@ test('cross-origin writes and unsigned sync requests are rejected', async () => 
   } }, guest);
   assert.equal(guest.statusCode, 401);
 });
+
+test('the custom domain supplies its own callback, browser origin and cookie scope', async () => {
+  const { default: mounted } = await import('../api/steno-lapwing.js');
+  const login = mockResponse();
+  await mounted({ method: 'GET', query: { action: 'sign-in' }, headers: {} }, login);
+  assert.equal(new URL(login.location).searchParams.get('redirect_to'),
+    'https://nattie.co/steno/api/lapwing?action=callback');
+  assert.match(login.headers.get('Set-Cookie')[0], /Path=\/steno\/api\/lapwing;/);
+  const callback = mockResponse();
+  await mounted({ method: 'GET', query: { action: 'callback' }, headers: {} }, callback);
+  assert.equal(callback.location, '/steno/?sync=error');
+  const sync = mockResponse();
+  await mounted({ method: 'POST', query: { action: 'sync' }, headers: {
+    origin: 'https://nattie.co', 'content-type': 'application/json'
+  } }, sync);
+  assert.equal(sync.statusCode, 401);
+});

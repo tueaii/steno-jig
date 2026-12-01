@@ -237,7 +237,7 @@ function renderCloud() {
   cloud.innerHTML = '<div class="dialog-heading"><h2 id="cloud-title">Cloud sync</h2><button data-action="close-cloud" class="icon-button" aria-label="Close cloud sync">×</button></div>' +
     '<p>Sign in with the same Google account on each device to sync your mastered lessons and practice history. Your first sign-in includes the progress already on this browser.</p>' +
     (connected ? '<div class="controls">' + action('cloud-sign-out', 'Sign out', '', 'secondary') + action('sync-now', 'Sync now', '') + '</div>' :
-    '<div class="controls"><a class="primary" href="/api/lapwing?action=sign-in">Continue with Google</a></div>') +
+    '<div class="controls"><a class="primary" href="./api/lapwing?action=sign-in">Continue with Google</a></div>') +
     '<p class="sync-status" role="status">' + escape(syncStatus || (connected ? 'Cloud sync is enabled' : 'Progress is saved on this device')) + '</p>';
 }
 

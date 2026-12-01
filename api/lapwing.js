@@ -1,21 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { supabaseUrl, publishableKey } from '../lib/lapwing-config.js';
 
-const origin = 'https://steno-jig-sooty.vercel.app';
-const path = '/api/lapwing';
-const callback = origin + path + '?action=callback';
 const sessionCookie = '__Secure-lapwing-session';
 const verifierCookie = '__Secure-lapwing-verifier';
 const storagePath = '/rest/v1/lapwing_sync_devices';
-const secureOptions = 'Path=' + path + '; HttpOnly; Secure; SameSite=Lax';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 function cookie(request, key) {
   return request.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(key + '='))?.slice(key.length + 1);
 }
 
-function setCookie(key, value, seconds) {
-  return key + '=' + value + '; ' + secureOptions + '; Max-Age=' + seconds;
+function setCookie(path, key, value, seconds) {
+  return key + '=' + value + '; Path=' + path + '; HttpOnly; Secure; SameSite=Lax; Max-Age=' + seconds;
 }
 
 function tokenRequest(grant, body) {
@@ -33,8 +29,8 @@ function sessionValue(result) {
   return { access_token, refresh_token, expires_at: expires_at ?? Math.floor(Date.now() / 1000) + expires_in };
 }
 
-function saveSession(session) {
-  return setCookie(sessionCookie, Buffer.from(JSON.stringify(session)).toString('base64url'), 60 * 60 * 24 * 90);
+function saveSession(path, session) {
+  return setCookie(path, sessionCookie, Buffer.from(JSON.stringify(session)).toString('base64url'), 60 * 60 * 24 * 90);
 }
 
 function redirect(response, url, cookies = []) {
@@ -46,7 +42,7 @@ function supabaseHeaders(token) {
   return { apikey: publishableKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
 }
 
-async function getSession(request, response) {
+async function getSession(request, response, path) {
   const raw = cookie(request, sessionCookie);
   if (!raw) return null;
   let session;
@@ -57,11 +53,18 @@ async function getSession(request, response) {
   if (result.status >= 500 || result.status === 429) throw Error('Session service unavailable');
   if (!result.ok) return null;
   session = sessionValue(await result.json());
-  if (session) response.setHeader('Set-Cookie', saveSession(session));
+  if (session) response.setHeader('Set-Cookie', saveSession(path, session));
   return session;
 }
 
-export default async function handler(request, response) {
+export default function handler(request, response) {
+  return handleLapwing(request, response, 'https://steno-jig-sooty.vercel.app', '');
+}
+
+export async function handleLapwing(request, response, origin, mount) {
+  const home = mount + '/';
+  const path = mount + '/api/lapwing';
+  const callback = origin + path + '?action=callback';
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Referrer-Policy', 'no-referrer');
   const action = request.query.action;
@@ -70,26 +73,26 @@ export default async function handler(request, response) {
       const verifier = randomBytes(48).toString('base64url');
       const challenge = createHash('sha256').update(verifier).digest('base64url');
       const params = new URLSearchParams({ provider: 'google', redirect_to: callback, code_challenge: challenge, code_challenge_method: 's256', prompt: 'select_account' });
-      return redirect(response, supabaseUrl + '/auth/v1/authorize?' + params, [setCookie(verifierCookie, verifier, 600)]);
+      return redirect(response, supabaseUrl + '/auth/v1/authorize?' + params, [setCookie(path, verifierCookie, verifier, 600)]);
     }
     if (request.method === 'GET' && action === 'callback') {
       const verifier = cookie(request, verifierCookie);
-      const clear = setCookie(verifierCookie, '', 0);
-      if (typeof request.query.code !== 'string' || !verifier) return redirect(response, '/?sync=error', [clear]);
+      const clear = setCookie(path, verifierCookie, '', 0);
+      if (typeof request.query.code !== 'string' || !verifier) return redirect(response, home + '?sync=error', [clear]);
       const exchange = await tokenRequest('pkce', { auth_code: request.query.code, code_verifier: verifier });
       const session = exchange.ok ? sessionValue(await exchange.json()) : null;
-      return redirect(response, session ? '/?sync=connected' : '/?sync=error', session ? [clear, saveSession(session)] : [clear]);
+      return redirect(response, session ? home + '?sync=connected' : home + '?sync=error', session ? [clear, saveSession(path, session)] : [clear]);
     }
     if (request.method !== 'POST') return response.status(405).json({ error: 'Unsupported method' });
     if (request.headers.origin !== origin || !request.headers['content-type']?.startsWith('application/json')) {
       return response.status(403).json({ error: 'Request origin is not allowed' });
     }
     if (action === 'sign-out') {
-      response.setHeader('Set-Cookie', setCookie(sessionCookie, '', 0));
+      response.setHeader('Set-Cookie', setCookie(path, sessionCookie, '', 0));
       return response.status(200).json({ signedOut: true });
     }
     if (action !== 'sync') return response.status(400).json({ error: 'Unknown action' });
-    const session = await getSession(request, response);
+    const session = await getSession(request, response, path);
     if (!session) return response.status(401).json({ error: 'Sign in to sync progress' });
     const headers = supabaseHeaders(session.access_token);
     const settings = { headers, signal: AbortSignal.timeout(5000) };
@@ -117,7 +120,7 @@ export default async function handler(request, response) {
     if (!read.ok) throw Error('Progress read unavailable');
     return response.status(200).json({ id, devices: await read.json() });
   } catch {
-    if (action === 'callback') return redirect(response, '/?sync=error', [setCookie(verifierCookie, '', 0)]);
+    if (action === 'callback') return redirect(response, home + '?sync=error', [setCookie(path, verifierCookie, '', 0)]);
     return response.status(503).json({ error: 'Cloud sync temporarily unavailable' });
   }
 }

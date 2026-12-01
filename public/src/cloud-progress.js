@@ -1,7 +1,7 @@
 import { emptyProgress } from './progress.js';
 
 const key = 'lapwing-studio.google-sync.v1';
-const endpoint = '/api/lapwing?action=';
+const endpoint = './api/lapwing?action=';
 const clone = value => structuredClone(value);
 const fields = ['attempts', 'correct', 'millis'];
 const tables = ['targets', 'chords'];
