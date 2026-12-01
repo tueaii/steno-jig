@@ -1,3 +1,5 @@
+import { nextModules } from './curriculum-next.js';
+
 const raw = (id, label, stroke) => ({ id, label, strokes: [stroke] });
 const word = (label, outline) => ({ id: label, label, strokes: outline.split('/') });
 const keys = [
@@ -24,7 +26,8 @@ const words = [
   word('0', '#E'), word('1', '#-R'), word('2', '#-B'), word('3', '#-G'),
   word('It is.', 'T/S/TP-PL'), word('Is it?', 'S/T/KW-PL')
 ];
-export const targets = new Map([...keys, ...words].map(target => [target.id, target]));
+const nextTargets = nextModules.flatMap(module => module.lessons.flatMap(lesson => lesson.newItems));
+export const targets = new Map([...keys, ...words, ...nextTargets].map(target => [target.id, target]));
 
 export const modules = [
   { name: 'Find your keys', detail: 'Orientation, fingers, and your first chord', source: '04' },
@@ -32,7 +35,8 @@ export const modules = [
   { name: 'Build new sounds', detail: 'Compound consonants and phonetic spelling', source: '06' },
   { name: 'Beyond one stroke', detail: 'Long vowels, syllables, and briefs', source: '15' },
   { name: 'Write in context', detail: 'Punctuation, numbers, and sentences', source: '20' },
-  { name: 'Find your rhythm', detail: 'Accuracy and fluency practice', source: '03' }
+  { name: 'Find your rhythm', detail: 'Accuracy and fluency practice', source: '03' },
+  ...nextModules.map(({ name, detail, source }) => ({ name, detail, source }))
 ];
 
 const steps = [
@@ -62,7 +66,12 @@ const steps = [
   [5, 'Build a steady rhythm', 'Repeat familiar outlines at an even pace. Once the shapes feel reliable, notice your response times and let your pace increase naturally.', [], ['at', 'sat', 'pat', 'pot', 'cat', 'sit', 'head', 'python', 'It is.', 'Is it?'], '03']
 ];
 
-export const lessons = steps.map(([module, title, intro, newItems, priorItems, chapter], index) => ({
+// Published lesson IDs are positional. Add lessons at the end to preserve saved progress.
+const followOn = nextModules.flatMap((module, index) => module.lessons.map(lesson => [
+  modules.length - nextModules.length + index, lesson.title, lesson.intro,
+  lesson.newItems.map(target => target.id), lesson.priorItems, lesson.source
+]));
+export const lessons = [...steps, ...followOn].map(([module, title, intro, newItems, priorItems, chapter], index) => ({
   id: 'lesson-' + (index + 1), module, title, intro, newItems, priorItems, chapter,
   prerequisites: index ? ['lesson-' + index] : [],
   mastery: { minimumFirstTry: 0.8 }

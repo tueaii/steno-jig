@@ -72,7 +72,10 @@ test('every lesson tests only demonstrated or previously mastered targets', () =
     assert.equal(eligible(lesson, {}), index === 0);
     assert.ok(eligible(lesson, mastered));
     lesson.priorItems.forEach(id => assert.ok(known.has(id), id));
-    lesson.newItems.forEach(id => known.add(id));
+    lesson.newItems.forEach(id => {
+      assert.ok(!known.has(id), id + ' is already introduced');
+      known.add(id);
+    });
     const queue = exercises(lesson);
     assert.ok(queue.filter(item => item.phase === 'Recall').length >= 5);
     queue.forEach(item => assert.ok(known.has(item.id)));
@@ -88,8 +91,8 @@ test('every lesson tests only demonstrated or previously mastered targets', () =
     if (target.id !== target.label) continue;
     const outline = target.strokes.join('/');
     const rendered = target.strokes.length === 1 ? strokeTranslation(outline) : translate(target.strokes);
-    const expected = ({ Period: '.', 'Question mark': '?' })[target.label] ?? target.label;
-    assert.equal(rendered.toLowerCase(), expected.toLowerCase());
+    const expected = ({ Period: '.', 'Question mark': '?', Comma: ',' })[target.label] ?? target.label;
+    assert.equal(rendered.toLowerCase(), expected.toLowerCase(), outline);
   }
 });
 

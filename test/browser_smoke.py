@@ -74,7 +74,8 @@ def run(url):
         expect(page.get_by_role('heading', name='Lesson mastered')).to_be_visible()
         expect(page.get_by_role('button', name='Meet short A')).to_be_enabled()
         page.reload()
-        expect(page.get_by_text('1 of 24 lessons mastered')).to_be_visible()
+        count = len(course['lessons'])
+        expect(page.get_by_text(f'1 of {count} lessons mastered')).to_be_visible()
 
         page.get_by_role('button', name='Continue learning').click()
         page.get_by_role('button', name='See the keys').click()
@@ -130,7 +131,7 @@ def run(url):
                 if index < len(course['lessons']):
                     page.get_by_role('button', name='Next lesson').click()
             page.reload()
-            expect(page.get_by_text('24 of 24 lessons mastered')).to_be_visible()
+            expect(page.get_by_text(f'{count} of {count} lessons mastered')).to_be_visible()
         assert not failures, failures
         browser.close()
 
