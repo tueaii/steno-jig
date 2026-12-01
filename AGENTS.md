@@ -26,8 +26,16 @@ Teach each new target in its demonstration before it appears in an exercise. Kee
 
 Keep lesson and target IDs stable once published. Migrate the versioned progress schema when storage changes. Schedule review using mastered targets, due dates, and past accuracy. The course uses an 80% first-try recall threshold by default, with an unlimited-length attempt and zero speed requirements.
 
-Keep device-specific APIs outside the lesson runner. A future steno device adapter can emit the same canonical stroke payload as the browser keyboard. A future cloud adapter can implement persistence against the versioned state and define cross-device conflict resolution. The current app has no account, telemetry, or server-side keyboard input.
+Keep device-specific APIs outside the lesson runner. A future steno device adapter can emit the same canonical stroke payload as the browser keyboard. A future cloud adapter can implement persistence against the versioned state and define cross-device conflict resolution. The app can sync progress through Google sign-in. It has no telemetry or server-side keyboard input.
 
 ## Deployment
 
 The Vercel project root is this directory and its static output directory is `public`. Keep ordinary browser modules served over HTTP. The separate credits page and license files are part of the static deployment. If applying this work to the upstream fork, retain the original Steno Jig pages and serve Lapwing Studio through Vercel's public output directory.
+
+## Cloud progress
+
+The static course stays usable without an account. The Vercel function at `api/lapwing.js` uses Supabase Auth with Google and a server-side PKCE exchange. Supabase tokens are kept in scoped HTTP-only cookies and are not sent to frontend JavaScript. Keep the production callback in Supabase's redirect allowlist. The publishable key is safe to include in the code. Never use a service-role key for this flow.
+
+The LifeOS project hosts `lapwing_sync_devices`. Its row-level security restricts authenticated clients to their own user ID. The endpoint only accesses this table. `public/src/cloud-progress.js` imports local progress on first sign-in and combines distinct device contributions so retries do not double-count attempts. Input settings stay device-local. Sign-out keeps the local copy, and a browser linked to one account must use a separate browser profile to sync a different account. Sync transfers mastered lessons and recorded practice, while the current exercise position is session-only.
+
+For a deployment on another hostname, update the production origin in the function and the corresponding Supabase redirect allowlist. The static Python dev server works without the sync endpoint. Run `npm test` for sync and authorization checks.

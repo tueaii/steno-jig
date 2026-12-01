@@ -4,11 +4,13 @@ import { strokeTranslation, translate } from './translation.js';
 import { repository, eligible, recordStroke, recordTarget, recordSession } from './progress.js';
 import { exercises, passed, reviewQueue } from './exercises.js';
 import { icon, escape, action, chapter, codesFor, lessonKeys, fingerHint, keyboard } from './view.js';
+import { createCloudSync } from './cloud-progress.js';
 
 const main = document.querySelector('#main');
 const sidebar = document.querySelector('#sidebar');
 const topbar = document.querySelector('#topbar');
 const settings = document.querySelector('#settings');
+const cloud = document.querySelector('#cloud');
 let storage;
 try { storage = window.localStorage; } catch { /* Embedded browsers can block local storage. */ }
 const repo = repository(storage);
@@ -36,7 +38,26 @@ const target = () => targets.get(item()?.id);
 const isReview = () => session?.kind === 'review' || session?.kind === 'daily';
 const isDark = () => progress.settings.theme === 'dark' || (progress.settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 const paintTheme = () => document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-const save = () => { saved = repo.save(progress); };
+let syncStatus = '';
+const cloudSync = createCloudSync({
+  storage, initial: progress,
+  onUpdate: state => {
+    saved = repo.save(state);
+    if (screen === 'course' || screen === 'welcome') {
+      screen = state.started ? 'course' : 'welcome';
+      visibleModule = lessons[nextIndex()]?.module ?? 0;
+      renderLanding();
+      renderSidebar();
+    } else if (screen === 'progress') renderProgress();
+  },
+  onStatus: message => {
+    syncStatus = message;
+    topbar.querySelector('[data-action="cloud"]')?.setAttribute('title', message);
+    const status = cloud.querySelector('.sync-status');
+    if (status) status.textContent = message;
+  }
+});
+const save = () => { saved = repo.save(progress); cloudSync.capture(progress); };
 const toggle = (name, value, on) => '<button class="segment" data-action="' + name + ':' + value + '" aria-pressed="' + on + '">' + escape(value === 'roll' ? 'Arpeggiation' : value === 'chord' ? 'Simultaneous' : value[0].toUpperCase() + value.slice(1)) + '</button>';
 
 const input = new ChordInput(receiveStroke, (held, buffered) => {
@@ -52,6 +73,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { pa
 function renderTop() {
   topbar.innerHTML = '<button class="brand" data-action="home"><img src="./mark.svg" alt="" width="34" height="34"><span>Lapwing<span class="brand-studio"> Studio</span></span></button>' +
     '<div class="top-actions"><span class="local-label"><i></i>' + (saved ? 'Progress saved on this device' : 'Progress available for this session') + '</span>' +
+    '<button class="secondary sync-button" data-action="cloud" title="' + escape(syncStatus || 'Sync progress across devices') + '">Cloud sync</button>' +
     '<button class="icon-button" data-action="theme" aria-label="Switch to ' + (isDark() ? 'light' : 'dark') + ' mode" title="Toggle color mode">' + icon(isDark() ? 'sun' : 'moon') + '</button>' +
     '<button class="icon-button" data-action="settings" aria-label="Settings" title="Settings">' + icon('gear') + '</button></div>';
 }
@@ -198,7 +220,25 @@ function renderLesson() {
 function board(known, highlighted, pulse) {
   return '<section class="board"><div class="board-top"><div>' + icon('keys', 18) + '<span>MacBook keyboard</span></div><div class="board-legend"><i></i><span>Target key</span><i></i><span>Pressed key</span></div></div><div class="board-scroll">' +
     keyboard(known, highlighted, pulse) + '</div><div class="finger-hints">' +
-    (highlighted.length ? fingerHint(highlighted) : '<span>Steno labels appear on the keys you’ve learned.</span>') + '</div></section>';
+    (highlighted.length ? fingerHint(highlighted) : '<span>Steno labels appear on the keys you’ve learned.</span>') + '</div>' +
+    '<details class="hand-position" ' + (showHands ? 'open' : '') + '><summary>Where do my fingers go?</summary>' +
+    '<p>Let your fingers curl lightly over the gaps between the top and home rows. For ending T, let your right pinky move up to <kbd>P</kbd> from the gap above <kbd>;</kbd>.</p>' +
+    '<div class="hand-grid"><div><strong>Left hand</strong><span>Pinky <kbd>A</kbd></span><span>Ring <kbd>W / S</kbd></span><span>Middle <kbd>E / D</kbd></span><span>Index <kbd>R / F</kbd></span><span>Thumb <kbd>C / V</kbd></span></div>' +
+    '<div><strong>Right hand</strong><span>Index <kbd>U / J</kbd></span><span>Middle <kbd>I / K</kbd></span><span>Ring <kbd>O / L</kbd></span><span>Pinky <kbd>P / ;</kbd></span><span>Thumb <kbd>N / M</kbd></span></div></div></details></section>';
+}
+
+let showHands = false;
+main.addEventListener('toggle', event => {
+  if (event.target.matches('.hand-position')) showHands = event.target.open;
+}, true);
+
+function renderCloud() {
+  const connected = cloudSync.connected();
+  cloud.innerHTML = '<div class="dialog-heading"><h2 id="cloud-title">Cloud sync</h2><button data-action="close-cloud" class="icon-button" aria-label="Close cloud sync">×</button></div>' +
+    '<p>Sign in with the same Google account on each device to sync your mastered lessons and practice history. Your first sign-in includes the progress already on this browser.</p>' +
+    (connected ? '<div class="controls">' + action('cloud-sign-out', 'Sign out', '', 'secondary') + action('sync-now', 'Sync now', '') + '</div>' :
+    '<div class="controls"><a class="primary" href="/api/lapwing?action=sign-in">Continue with Google</a></div>') +
+    '<p class="sync-status" role="status">' + escape(syncStatus || (connected ? 'Cloud sync is enabled' : 'Progress is saved on this device')) + '</p>';
 }
 
 function renderResult(body) {
@@ -433,6 +473,10 @@ const handlers = {
   review: () => startReview('review'),
   daily: () => startReview('daily'),
   finish: finishSession,
+  cloud: () => { input.clear(); renderCloud(); cloud.showModal(); },
+  'close-cloud': () => cloud.close(),
+  'cloud-sign-out': async () => { await cloudSync.signOut(); renderCloud(); },
+  'sync-now': () => cloudSync.sync(true),
   settings: () => { input.clear(); renderSettings(); settings.showModal(); },
   'close-settings': () => settings.close(),
   theme: () => { progress.settings.theme = isDark() ? 'light' : 'dark'; paintTheme(); save(); renderTop(); },
@@ -459,7 +503,7 @@ document.addEventListener('click', event => {
 });
 
 function listening() {
-  return !settings.open && ((screen === 'lesson' && stage === 'active' && !pending) || (screen === 'hardware' && !hardware.result));
+  return !settings.open && !cloud.open && ((screen === 'lesson' && stage === 'active' && !pending) || (screen === 'hardware' && !hardware.result));
 }
 
 document.addEventListener('keydown', event => {
@@ -471,6 +515,8 @@ document.addEventListener('keyup', event => {
   if (input.up(event.code)) event.preventDefault();
 });
 window.addEventListener('blur', () => input.clear());
+window.addEventListener('focus', () => cloudSync.sync());
+window.addEventListener('online', () => cloudSync.sync());
 document.addEventListener('visibilitychange', () => { if (document.hidden) input.clear(); });
 setInterval(() => {
   if (stage !== 'active' || session?.kind !== 'daily') return;
@@ -481,3 +527,17 @@ setInterval(() => {
 
 if (progress.started) visibleModule = lessons[nextIndex()]?.module ?? 0;
 render();
+const callback = new URL(window.location.href);
+const signInResult = callback.searchParams.get('sync');
+if (signInResult) {
+  callback.searchParams.delete('sync');
+  history.replaceState(null, '', callback);
+  if (signInResult === 'error') syncStatus = 'Google sign-in could not finish. Your local progress is still here.';
+  renderCloud();
+  cloud.showModal();
+}
+if (signInResult !== 'error') {
+  cloudSync.sync(signInResult === 'connected').then(() => {
+    if (cloud.open && signInResult === 'connected') renderCloud();
+  });
+}

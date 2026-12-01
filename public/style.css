@@ -234,3 +234,15 @@ dialog p { font-size: .78rem; margin: 8px 0 17px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.sync-button { min-height: 36px; padding: 6px 10px; font-size: .76rem; white-space: nowrap; }
+#cloud .controls { justify-content: flex-start; }
+.hand-position { margin-top: 7px; color: var(--quiet); font-size: .76rem; }
+.hand-position summary { cursor: pointer; color: var(--accent); font-weight: 650; width: fit-content; }
+.hand-position p { margin: 5px 0; }
+.hand-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.hand-grid > div { display: grid; gap: 3px; }
+.hand-grid kbd { color: var(--ink); }
+@media (max-width: 360px) { .brand-studio { display: none; } }
+
+#cloud a.primary { text-decoration: none; }

@@ -34,6 +34,7 @@ function update(record, correct, millis, now) {
   record.correct += Number(correct);
   record.millis += millis;
   record.streak = correct ? record.streak + 1 : 0;
+  record.updated = now;
   const days = [1, 3, 7, 14, 30];
   record.due = now + (correct ? days[Math.min(record.streak - 1, days.length - 1)] * DAY : 0);
 }
